@@ -118,6 +118,10 @@
     {
       "source": "/account/edit",
       "destination": "/profile"
+    },
+    {
+      "source": "/mobile-app",
+      "destination": "/mobile-app/index.html"
     }
   ]
 }

@@ -1290,6 +1290,7 @@
       renderDeviceInfo();
       renderOrdersHistory();
       renderActiveSessionInfo();
+      loadFocConfig();
     }
 
     function renderUserProfile() {
@@ -1331,13 +1332,17 @@
     }
 
     function renderDeviceInfo() {
-      const devName = currentUser.device || currentUser.registeredDevice || 'T-Flow Pro (TF-G31-PRO)';
-      const batteryVal = (currentUser.battery !== undefined && currentUser.battery !== null) ? currentUser.battery : 98;
-      const fwVal = currentUser.firmware || currentUser.fw || 'FW-TF-G31-v1.2.0 (Mới nhất)';
+      const devName = currentUser.device || 'Chưa kết nối thiết bị';
+      const batteryStr = (typeof currentUser.battery === 'number' && currentUser.battery > 0)
+        ? `${currentUser.battery}%`
+        : 'Chưa kết nối';
+      const fwSuffix = currentUser.firmware ? ` • ${currentUser.firmware}` : '';
       document.getElementById('deviceModel').textContent = devName;
-      document.getElementById('deviceSerial').textContent = currentUser.serial || 'TF-G31-PRO-VN';
-      document.getElementById('deviceWarranty').textContent = `Còn ${currentUser.warrantyDays || 365} Ngày (1 Đổi 1)`;
-      document.getElementById('deviceBattery').textContent = `${batteryVal}% • ${fwVal}`;
+      document.getElementById('deviceSerial').textContent = currentUser.serial || 'Chưa kích hoạt Serial';
+      document.getElementById('deviceWarranty').textContent = (typeof currentUser.warrantyDays === 'number' && currentUser.warrantyDays > 0)
+        ? `Còn ${currentUser.warrantyDays} Ngày (1 Đổi 1)`
+        : 'Chưa kích hoạt bảo hành';
+      document.getElementById('deviceBattery').textContent = `${batteryStr}${fwSuffix}`;
     }
 
     function renderOrdersHistory() {
@@ -1865,11 +1870,17 @@
         .then(rows => {
           if (Array.isArray(rows) && rows[0]) {
             const row = rows[0];
-            applyFocSliders({ pan: row.pan_speed, tilt: row.tilt_speed, damping: row.damping, deadzone: row.deadzone });
+            const cloudCfg = { pan: Number(row.pan_speed), tilt: Number(row.tilt_speed), damping: Number(row.damping), deadzone: Number(row.deadzone) };
+            applyFocSliders(cloudCfg);
+            try { localStorage.setItem(FOC_STORAGE_KEY + ':' + email, JSON.stringify(cloudCfg)); } catch (e) {}
           }
         })
         .catch(() => {});
     }
+
+    setInterval(() => {
+      if (focCurrentEmail()) loadFocConfig();
+    }, 10000);
 
     function pushFocToCloud(cfg, okMsg) {
       const email = focCurrentEmail();

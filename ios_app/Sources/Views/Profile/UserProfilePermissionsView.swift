@@ -34,6 +34,7 @@ struct UserProfilePermissionsView: View {
     @State private var showModuleMatrix: Bool = false
     @State private var showDeleteAccountConfirm: Bool = false
     @State private var isDeletingAccount: Bool = false
+    @AppStorage("tflow_use_live_ota_ui") private var useLiveOtaUI: Bool = true
 
     private var accentGold: Color {
         colorScheme == .light
@@ -170,7 +171,7 @@ struct UserProfilePermissionsView: View {
                             .foregroundColor(.primary)
                             .lineLimit(1)
 
-                        Text(store.isLoggedIn ? "PRO" : "KHÁCH")
+                        Text(store.isLoggedIn ? (store.isAdmin ? "ADMIN" : store.userTier.uppercased()) : "KHÁCH")
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundColor(accentGold)
                             .padding(.horizontal, 8)
@@ -316,8 +317,10 @@ struct UserProfilePermissionsView: View {
                 icon: "crown.fill",
                 iconBg: accentGold,
                 iconFg: .black,
-                title: "Gói thành viên Pro",
-                subtitle: "\(store.userTier) • Gia hạn 12/2027"
+                title: "Gói thành viên",
+                subtitle: store.userTier == "Free Starter"
+                    ? "Gói miễn phí • Nâng cấp Pro"
+                    : "\(store.userTier) • Đang hoạt động"
             ) {
                 showPaywallSheet = true
             }
@@ -358,6 +361,23 @@ struct UserProfilePermissionsView: View {
                 subtitle: "Chống rung, Camera, Giao diện Sáng/Tối"
             ) {
                 showSettingsSheet = true
+            }
+
+            Divider().padding(.leading, 56)
+
+            profileActionRow(
+                icon: "arrow.triangle.2.circlepath.circle.fill",
+                iconBg: Color(UIColor.systemGreen),
+                iconFg: .white,
+                title: "Cập nhật giao diện OTA",
+                subtitle: store.hasPendingOtaUpdate
+                    ? "Có bản mới \(store.otaManifest?.version ?? "") • Chạm để tải ngay"
+                    : "Bản \(store.currentLoadedOtaVersion) • Chạm để mở Live UI"
+            ) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                store.checkOtaManifest()
+                useLiveOtaUI = true
+                NotificationCenter.default.post(name: Notification.Name("TFlowReloadLiveOtaUI"), object: nil)
             }
 
             if store.isAdmin {

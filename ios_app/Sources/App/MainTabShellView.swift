@@ -23,8 +23,10 @@ struct MainTabShellView: View {
 
     @State private var showSplash: Bool = true
     @State private var showCameraStudio: Bool = false
+    @State private var showNativeGallerySheet: Bool = false
     @State private var focPushWorkItem: DispatchWorkItem? = nil
     @State private var isApplyingCloudFoc: Bool = false
+    @AppStorage("tflow_use_live_ota_ui") private var useLiveOtaUI: Bool = true
 
     private let focPollTimer = Timer.publish(every: 8, on: .main, in: .common).autoconnect()
     private let openCameraNotification = NotificationCenter.default.publisher(for: Notification.Name("TFlowOpenCameraStudio"))
@@ -52,7 +54,7 @@ struct MainTabShellView: View {
             if !store.isLoggedIn {
                 AuthSignInGateView()
             } else {
-                authenticatedTabShell
+                loggedInHostView
             }
 
             if showSplash {
@@ -66,10 +68,18 @@ struct MainTabShellView: View {
         .onChange(of: store.isLoggedIn) { loggedIn in
             camera.switchMediaAccount(email: loggedIn ? store.currentUser.email : "")
             store.resetGimbalSettingsSession()
-            if loggedIn { store.fetchGimbalSettings() }
+            if loggedIn {
+                store.syncWithCloud()
+                store.fetchGimbalSettings()
+                store.checkOtaManifest()
+            }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { store.fetchGimbalSettings() }
+            if phase == .active {
+                store.syncWithCloud()
+                store.fetchGimbalSettings()
+                store.checkOtaManifest()
+            }
         }
         .onReceive(focPollTimer) { _ in
             store.fetchGimbalSettings()
@@ -83,6 +93,52 @@ struct MainTabShellView: View {
         .onChange(of: ble.joystickDeadzone) { _ in scheduleFocPush() }
         .onReceive(openCameraNotification) { _ in
             if store.isLoggedIn { showCameraStudio = true }
+        }
+    }
+
+    private var loggedInHostView: some View {
+        Group {
+            if useLiveOtaUI {
+                HybridLiveOTAShellView(
+                    store: store,
+                    ble: ble,
+                    camera: camera,
+                    onOpenCamera: { showCameraStudio = true },
+                    onOpenGallery: { showNativeGallerySheet = true },
+                    onOpenBlePairing: { store.showPairingModal = true },
+                    onOpenCalibration: {
+                        ble.startCoGCalibration()
+                        ble.showCalibrationModal = true
+                    },
+                    onSwitchToNative: { useLiveOtaUI = false }
+                )
+            } else {
+                authenticatedTabShell
+            }
+        }
+        .fullScreenCover(isPresented: $showCameraStudio) {
+            CameraStudioNativeView(onBackToHomeHub: { showCameraStudio = false })
+                .environmentObject(store)
+                .environmentObject(ble)
+                .environmentObject(camera)
+        }
+        .sheet(isPresented: $showNativeGallerySheet) {
+            MediaGallerySheetView(camera: camera, isEmbeddedTab: false)
+        }
+        .sheet(isPresented: $store.showPairingModal) { BLEPairingScanSheetView() }
+        .sheet(isPresented: $store.showPermissionsModal) { SystemPermissionsSheetView() }
+        .sheet(isPresented: $store.showSignInSheet) { AuthSignInGateView() }
+        .sheet(isPresented: $store.showAiCopilotSheet) {
+            TFlowAIChatAssistantView(
+                isEmbeddedTab: false,
+                onOpenCamera: {
+                    store.showAiCopilotSheet = false
+                    showCameraStudio = true
+                }
+            )
+        }
+        .sheet(isPresented: $ble.showCalibrationModal) {
+            AutoCalibrationModalView(ble: ble)
         }
     }
 
@@ -121,32 +177,15 @@ struct MainTabShellView: View {
             for: .tabBar
         )
         .toolbarBackground(.visible, for: .tabBar)
-        .fullScreenCover(isPresented: $showCameraStudio) {
-            CameraStudioNativeView(onBackToHomeHub: { showCameraStudio = false })
-                .environmentObject(store)
-                .environmentObject(ble)
-                .environmentObject(camera)
-        }
-        .sheet(isPresented: $store.showPairingModal) { BLEPairingScanSheetView() }
-        .sheet(isPresented: $store.showPermissionsModal) { SystemPermissionsSheetView() }
-        .sheet(isPresented: $store.showSignInSheet) { AuthSignInGateView() }
-        .sheet(isPresented: $store.showAiCopilotSheet) {
-            TFlowAIChatAssistantView(
-                isEmbeddedTab: false,
-                onOpenCamera: {
-                    store.showAiCopilotSheet = false
-                    showCameraStudio = true
-                }
-            )
-        }
-        .sheet(isPresented: $ble.showCalibrationModal) {
-            AutoCalibrationModalView(ble: ble)
-        }
     }
 
     private func handleOnAppear() {
         camera.switchMediaAccount(email: store.isLoggedIn ? store.currentUser.email : "")
-        store.fetchGimbalSettings()
+        if store.isLoggedIn {
+            store.syncWithCloud()
+            store.fetchGimbalSettings()
+        }
+        store.checkOtaManifest()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
             withAnimation(.easeOut(duration: 0.35)) {
                 showSplash = false

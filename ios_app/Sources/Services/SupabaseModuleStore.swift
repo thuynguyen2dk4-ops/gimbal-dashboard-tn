@@ -233,6 +233,57 @@ final class SupabaseModuleStore: ObservableObject {
         cloudGimbalSettings = nil
         lastPushedGimbalSettings = nil
     }
+
+    // MARK: - Live OTA Bundle Manifest (Supabase app_settings -> ios_ota_bundle)
+
+    struct OtaBundleManifest: Codable, Equatable {
+        var version: String
+        var url: String
+        var notes: String?
+        var updated_at: String?
+    }
+
+    private struct AppSettingOtaRow: Codable {
+        var key: String?
+        var value: OtaBundleManifest?
+    }
+
+    private let otaVersionStorageKey = "tflow_loaded_ota_version_v1"
+    @Published var otaManifest: OtaBundleManifest? = nil
+    @Published var hasPendingOtaUpdate: Bool = false
+    @Published var currentLoadedOtaVersion: String = UserDefaults.standard.string(forKey: "tflow_loaded_ota_version_v1") ?? "2.5.0-ota.1"
+
+    func checkOtaManifest(forceNotify: Bool = false) {
+        guard let req = makeSupabaseRequest(
+            endpoint: "/app_settings",
+            queryItems: [
+                URLQueryItem(name: "key", value: "eq.ios_ota_bundle"),
+                URLQueryItem(name: "select", value: "key,value")
+            ],
+            method: "GET"
+        ) else { return }
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let data = data,
+                  let rows = try? JSONDecoder().decode([AppSettingOtaRow].self, from: data),
+                  let manifest = rows.first?.value,
+                  !manifest.version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.otaManifest = manifest
+                let needsUpdate = (manifest.version != self.currentLoadedOtaVersion)
+                self.hasPendingOtaUpdate = forceNotify ? true : needsUpdate
+            }
+        }.resume()
+    }
+
+    func markOtaVersionLoaded(_ version: String) {
+        let trimmed = version.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        UserDefaults.standard.set(trimmed, forKey: otaVersionStorageKey)
+        currentLoadedOtaVersion = trimmed
+        hasPendingOtaUpdate = false
+    }
     private var activePushCount: Int = 0
 
     private enum SyncPayloadMode {
@@ -526,20 +577,25 @@ final class SupabaseModuleStore: ObservableObject {
 
     private func profile(from row: SupabaseUserRow, fallback: UserAccountProfile? = nil) -> UserAccountProfile {
         let emailLower = (row.email ?? fallback?.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let rowSerial = (row.serial ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let fallbackSerial = (fallback?.gimbalSerial ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let cleanSerial = !rowSerial.isEmpty ? rowSerial : (fallbackSerial == "TF-G31-PRO" ? "" : fallbackSerial)
+        let cleanSerial: String
+        if let rowSerial = row.serial {
+            let trimmed = rowSerial.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            cleanSerial = (trimmed == "TF-G31-PRO") ? "" : trimmed
+        } else {
+            let fallbackSerial = (fallback?.gimbalSerial ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            cleanSerial = (fallbackSerial == "TF-G31-PRO") ? "" : fallbackSerial
+        }
         return UserAccountProfile(
             fullName: (row.name?.isEmpty == false) ? row.name! : (fallback?.fullName ?? ""),
             email: emailLower,
-            phone: (row.phone?.isEmpty == false) ? row.phone! : (fallback?.phone ?? ""),
-            address: (row.address?.isEmpty == false) ? row.address! : (fallback?.address ?? ""),
-            city: (row.city?.isEmpty == false) ? row.city! : (fallback?.city ?? ""),
-            district: (row.district?.isEmpty == false) ? row.district! : (fallback?.district ?? ""),
-            shippingNotes: (row.shipping_notes?.isEmpty == false) ? row.shipping_notes! : (fallback?.shippingNotes ?? ""),
-            jobTitle: (row.job_title?.isEmpty == false) ? row.job_title! : (fallback?.jobTitle ?? ""),
-            cameraSetup: (row.camera_setup?.isEmpty == false) ? row.camera_setup! : (fallback?.cameraSetup ?? ""),
-            avatarUrl: (row.avatar_url?.isEmpty == false) ? row.avatar_url! : (fallback?.avatarUrl ?? ""),
+            phone: row.phone ?? (fallback?.phone ?? ""),
+            address: row.address ?? (fallback?.address ?? ""),
+            city: row.city ?? (fallback?.city ?? ""),
+            district: row.district ?? (fallback?.district ?? ""),
+            shippingNotes: row.shipping_notes ?? (fallback?.shippingNotes ?? ""),
+            jobTitle: row.job_title ?? (fallback?.jobTitle ?? ""),
+            cameraSetup: row.camera_setup ?? (fallback?.cameraSetup ?? ""),
+            avatarUrl: row.avatar_url ?? (fallback?.avatarUrl ?? ""),
             authProvider: (row.auth_provider?.isEmpty == false) ? row.auth_provider!.lowercased() : (fallback?.authProvider ?? "email"),
             passwordHash: (row.password_hash?.isEmpty == false) ? row.password_hash!.lowercased() : (fallback?.passwordHash ?? ""),
             gimbalSerial: cleanSerial,
@@ -1041,6 +1097,8 @@ final class SupabaseModuleStore: ObservableObject {
 
     func syncWithCloud() {
         persistState()
+        fetchGimbalSettings()
+        checkOtaManifest()
         let cleanedEmail = currentUser.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let request = makeSupabaseRequest(
             endpoint: "/users",

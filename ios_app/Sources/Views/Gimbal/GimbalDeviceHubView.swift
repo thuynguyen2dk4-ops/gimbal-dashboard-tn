@@ -370,10 +370,24 @@ struct GimbalDeviceHubView: View {
                 )
                 Divider()
                 axisSliderRow(
-                    title: "Độ mượt trục Roll (Cuộn nghiêng)",
+                    title: "Độ mượt trục Roll (Damping)",
                     value: $ble.smoothRoll,
                     range: 0.1...1.0
                 )
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Vùng chết Joystick (Deadzone)")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Text("\(Int(ble.joystickDeadzone))°")
+                            .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(iosBlue)
+                    }
+                    Slider(value: $ble.joystickDeadzone, in: 0...20, step: 1)
+                        .tint(iosBlue)
+                }
             }
             .padding(16)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(cardBackground))

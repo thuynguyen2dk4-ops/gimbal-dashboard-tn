@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>T-Flow Pro — Live OTA App</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --card: #1C1C1E;
+      --card-2: #2C2C2E;
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #FFFFFF;
+      --sub: #8E8E93;
+      --gold: #FFD60A;
+      --blue: #0A84FF;
+      --green: #30D158;
+      --orange: #FF9F0A;
+      --red: #FF453A;
+      --tab-bg: rgba(14, 14, 18, 0.96);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #F2F2F7;
+        --card: #FFFFFF;
+        --card-2: #E5E5EA;
+        --border: rgba(0, 0, 0, 0.08);
+        --text: #111114;
+        --sub: #6C6C70;
+        --gold: #E5A700;
+        --tab-bg: rgba(248, 249, 252, 0.96);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+      min-height: 100vh;
+      overscroll-behavior-y: contain;
+    }
+    .app-shell {
+      padding-top: calc(env(safe-area-inset-top, 12px) + 10px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 84px);
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .ota-banner {
+      margin: 0 16px 12px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(255, 214, 10, 0.20), rgba(48, 209, 88, 0.16));
+      border: 1px solid rgba(255, 214, 10, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ota-banner.show { display: flex; }
+    .ota-banner-text { font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+    .btn-ota-apply {
+      background: var(--gold);
+      color: #000;
+      border: none;
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .screen { display: none; padding: 4px 16px 16px; }
+    .screen.active { display: block; }
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .page-title { font-size: 30px; font-weight: 800; letter-spacing: -0.4px; }
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--sub);
+      cursor: pointer;
+    }
+    .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .pill-dot.off { background: var(--orange); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .hero-cam {
+      background: linear-gradient(135deg, rgba(255, 214, 10, 0.18), rgba(28, 28, 30, 0.92));
+      border: 1px solid rgba(255, 214, 10, 0.35);
+    }
+    .btn-primary {
+      width: 100%;
+      height: 52px;
+      border: none;
+      border-radius: 14px;
+      background: var(--gold);
+      color: #000000;
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .btn-secondary {
+      width: 100%;
+      height: 46px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 14.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .btn-blue {
+      border: none;
+      border-radius: 11px;
+      background: var(--blue);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 9px 14px;
+      cursor: pointer;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mode-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+    .mode-btn {
+      padding: 10px 4px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+    }
+    .mode-btn.active { background: var(--gold); color: #000; border-color: var(--gold); }
+    .section-lbl {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: var(--sub);
+      margin: 14px 4px 8px;
+      text-transform: uppercase;
+    }
+    .slider-row { margin-bottom: 14px; }
+    .slider-row:last-child { margin-bottom: 0; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
+    .slider-val { color: var(--blue); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    input[type="range"] { width: 100%; accent-color: var(--blue); height: 26px; }
+    .row-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 0.5px solid var(--border);
+      gap: 12px;
+    }
+    .row-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .row-item:first-child { padding-top: 0; }
+    .row-title { font-size: 15px; font-weight: 600; }
+    .row-sub { font-size: 12.5px; color: var(--sub); margin-top: 2px; }
+    .role-chip {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 214, 10, 0.18);
+      color: var(--gold);
+      border: 1px solid rgba(255, 214, 10, 0.4);
+    }
+    .chat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 48vh;
+      max-height: 58vh;
+      overflow-y: auto;
+      padding: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      margin-bottom: 10px;
+    }
+    .msg { max-width: 86%; padding: 10px 13px; border-radius: 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+    .msg.bot { align-self: flex-start; background: var(--card-2); color: var(--text); }
+    .msg.user { align-self: flex-end; background: var(--gold); color: #000; font-weight: 600; }
+    .chat-input-wrap { display: flex; gap: 8px; }
+    .chat-input {
+      flex: 1;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 0 12px;
+      font-size: 14.5px;
+    }
+    .chip-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; }
+    .prompt-chip {
+      flex-shrink: 0;
+      padding: 7px 11px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tabbar {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      background: var(--tab-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 0.5px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding-top: 7px;
+      padding-bottom: calc(env(safe-area-inset-bottom, 10px) + 4px);
+      z-index: 100;
+    }
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--sub);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active { color: var(--gold); }
+    .tab-ico { font-size: 18px; line-height: 1.1; }
+    .field-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      margin-top: 6px;
+    }
+    .switch-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: none;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .switch-btn.on { background: var(--green); color: #000; }
+    .switch-btn.off { background: var(--card-2); color: var(--sub); }
+    .toast {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 12px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: #111;
+      color: #fff;
+      border: 1px solid var(--gold);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      z-index: 999;
+      display: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <div class="app-shell">
+    <div id="otaBanner" class="ota-banner">
+      <div class="ota-banner-text" id="otaBannerText">Có bản cập nhật giao diện OTA mới!</div>
+      <button class="btn-ota-apply" onclick="applyOtaNow()">Cập nhật ngay</button>
+    </div>
+
+    <!-- TAB 0: QUAY / CONTROL HUB -->
+    <section id="tab-0" class="screen active">
+      <div class="page-header">
+        <div class="page-title">T-Flow Pro</div>
+        <button class="pill-badge" onclick="postNative({action:'openBlePairing'})">
+          <span class="pill-dot" id="hubBleDot"></span>
+          <span id="hubBleLabel">Kiểm tra BLE</span>
+        </button>
+      </div>
+
+      <div class="card hero-cam">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:14px;">
+          <div>
+            <div style="font-size:12px; font-weight:700; color:var(--gold); text-transform:uppercase;">Live OTA Studio</div>
+            <div style="font-size:20px; font-weight:800; margin-top:2px;" id="hubDeviceName">Chưa kết nối Gimbal</div>
+            <div style="font-size:12.5px; color:var(--sub); margin-top:3px;" id="hubDeviceMeta">Chạm Quét BLE để ghép nối SmartGimbal Pro</div>
+          </div>
+          <span class="role-chip" id="hubOtaTag">OTA v2.5.0</span>
+        </div>
+
+        <button class="btn-primary" onclick="postNative({action:'openCamera'})">
+          <span>🎥</span> <span>Mở Camera Quay 4K Native</span>
+        </button>
+
+        <div class="grid-2" style="margin-top:10px;">
+          <button class="btn-secondary" onclick="postNative({action:'openBlePairing'})">📡 Quét Bluetooth</button>
+          <button class="btn-secondary" onclick="postNative({action:'openCalibration'})">⚖️ Cân bằng 6 mặt</button>
+        </div>
+      </div>
+
+      <div class="section-lbl">Chế độ chống rung 3 trục</div>
+      <div class="card">
+        <div style="font-size:13px; color:var(--sub);">Đang chọn: <strong id="hubModeText" style="color:var(--text);">PF</strong></div>
+        <div class="mode-strip" id="modeStrip">
+          <button class="mode-btn active" onclick="selectMode('PF')">PF</button>
+          <button class="mode-btn" onclick="selectMode('Lock')">Lock</button>
+          <button class="mode-btn" onclick="selectMode('Follow')">Follow</button>
+          <button class="mode-btn" onclick="selectMode('FPV')">FPV</button>
+          <button class="mode-btn" onclick="selectMode('POV')">POV</button>
+        </div>
+      </div>
+
+      <div class="section-lbl">Đồng bộ tức thì với Web &amp; Cloud</div>
+      <div class="card">
+        <div class="row-item">
+          <div>
+            <div class="row-title">Trạng thái đồng bộ Supabase</div>
+            <div class="row-sub" id="hubSyncEmail">Đang kết nối phiên...</div>
+          </div>
+          <button class="btn-blue" onclick="postNative({action:'syncNow'})">Đồng bộ ngay</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: THƯ VIỆN -->
+    <section id="tab-1" class="screen">
+      <div class="page-header">
+        <div class="page-title">Thư viện</div>
+        <span class="pill-badge" id="libAccountTag">Tài khoản riêng</span>
+      </div>
+
+      <div class="card">
+        <div style="font-size:14px; font-weight:700; margin-bottom:6px;">Thư viện riêng theo tài khoản</div>
+        <div style="font-size:12.5px; color:var(--sub); margin-bottom:14px;" id="libStatsText">Đang tải thống kê thư viện trên máy...</div>
+        <button class="btn-primary" onclick="postNative({action:'openGallery'})">
+          <span>🖼️</span> <span>Mở Thư viện Ảnh &amp; Clip Editor Native</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: THIẾT BỊ & FOC -->
+    <section id="tab-2" class="screen">
+      <div class="page-header">
+        <div class="page-title">Thiết bị</div>
+        <button class="pill-badge" onclick="postNative({action:'openBlePairing'})">Quét BLE</button>
+      </div>
+
+      <div class="card">
+        <div class="row-item">
+          <div>
+            <div class="row-title" id="devTitle">Chưa kết nối thiết bị</div>
+            <div class="row-sub" id="devSub">Pin: --% • Firmware: --</div>
+          </div>
+          <button class="btn-blue" onclick="postNative({action:'openCalibration'})">Cân bằng</button>
+        </div>
+      </div>
+
+      <div class="section-lbl">Động cơ FOC &amp; Độ mượt (Đồng bộ 2 chiều Web &lt;-&gt; App)</div>
+      <div class="card">
+        <div class="slider-row">
+          <div class="slider-head"><span>Tốc độ Pan (Yaw)</span><span class="slider-val" id="valPan">70%</span></div>
+          <input type="range" id="slPan" min="1" max="100" value="70" oninput="onFocSliderInput()">
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Tốc độ Tilt (Pitch)</span><span class="slider-val" id="valTilt">60%</span></div>
+          <input type="range" id="slTilt" min="1" max="100" value="60" oninput="onFocSliderInput()">
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Độ mượt (Damping)</span><span class="slider-val" id="valDamping">50%</span></div>
+          <input type="range" id="slDamping" min="1" max="100" value="50" oninput="onFocSliderInput()">
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Vùng chết Joystick (Deadzone)</span><span class="slider-val" id="valDeadzone">4°</span></div>
+          <input type="range" id="slDeadzone" min="0" max="20" value="4" oninput="onFocSliderInput()">
+        </div>
+
+        <div class="grid-2" style="margin-top:14px;">
+          <button class="btn-secondary" onclick="resetFocCloud()">Khôi phục mặc định</button>
+          <button class="btn-primary" style="height:46px; font-size:14.5px;" onclick="saveFocNow()">Lưu Cloud ngay</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: T-FLOW BOT -->
+    <section id="tab-3" class="screen">
+      <div class="page-header">
+        <div class="page-title">T-Flow Bot</div>
+        <button class="btn-blue" onclick="postNative({action:'openCamera'})">Mở Camera</button>
+      </div>
+
+      <div class="chip-row">
+        <button class="prompt-chip" onclick="sendBotPrompt('Thông số quay 4K 60fps ban đêm chống rung mượt nhất?')">Quay đêm 4K 60fps</button>
+        <button class="prompt-chip" onclick="sendBotPrompt('Nên chỉnh Pan, Tilt, Damping bao nhiêu cho cảnh chạy bộ?')">Setup quay chạy bộ</button>
+        <button class="prompt-chip" onclick="sendBotPrompt('Cách cân bằng trọng tâm 6 mặt trước khi bật motor?')">Cách cân bằng gimbal</button>
+      </div>
+
+      <div id="chatBox" class="chat-box">
+        <div class="msg bot">Xin chào! Em là T-Flow Bot (Live OTA). Anh cần gợi ý thông số quay phim hay cân chỉnh động cơ FOC nào hôm nay?</div>
+      </div>
+
+      <div class="chat-input-wrap">
+        <input id="chatInput" class="chat-input" type="text" placeholder="Hỏi T-Flow Bot về gimbal, góc quay..." onkeydown="if(event.key==='Enter') sendBotInput()">
+        <button class="btn-blue" style="height:44px; padding:0 16px;" onclick="sendBotInput()">Gửi</button>
+      </div>
+    </section>
+
+    <!-- TAB 4: HỒ SƠ & CẬP NHẬT OTA -->
+    <section id="tab-4" class="screen">
+      <div class="page-header">
+        <div class="page-title">Hồ sơ</div>
+        <button class="pill-badge" onclick="postNative({action:'syncNow'})">🔄 Đồng bộ</button>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:19px; font-weight:800;" id="profName">Đang tải...</span>
+              <span class="role-chip" id="profRoleBadge">MEMBER</span>
+            </div>
+            <div style="font-size:13px; color:var(--sub); margin-top:3px;" id="profEmail">--</div>
+            <div style="font-size:12px; color:var(--sub); margin-top:3px;" id="profMeta">Serial: --</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-lbl">Cập nhật ngay trong App (Không cần Xcode)</div>
+      <div class="card">
+        <div class="row-item">
+          <div>
+            <div class="row-title">Giao diện Live OTA</div>
+            <div class="row-sub" id="otaVersionSub">Đang chạy bản 2.5.0-ota.1</div>
+          </div>
+          <button class="btn-blue" onclick="checkAndUpdateOta()">Kiểm tra bản mới</button>
+        </div>
+        <div class="row-item">
+          <div>
+            <div class="row-title">Chế độ giao diện gốc (SwiftUI)</div>
+            <div class="row-sub">Chuyển tạm về giao diện SwiftUI đóng gói sẵn nếu mất mạng</div>
+          </div>
+          <button class="switch-btn off" onclick="postNative({action:'switchToNativeMode'})">Dùng gốc</button>
+        </div>
+      </div>
+
+      <div id="adminSection" style="display:none;">
+        <div class="section-lbl">Quản trị viên (Admin Only)</div>
+        <div class="card" id="adminModulesList"></div>
+      </div>
+
+      <div class="section-lbl">Chỉnh sửa hồ sơ đồng bộ Web</div>
+      <div class="card">
+        <div style="font-size:12.5px; color:var(--sub);">Họ và tên</div>
+        <input id="editFullName" class="field-input" type="text" placeholder="Họ và tên">
+        <div style="font-size:12.5px; color:var(--sub); margin-top:10px;">Số điện thoại</div>
+        <input id="editPhone" class="field-input" type="tel" placeholder="Số điện thoại">
+        <div style="font-size:12.5px; color:var(--sub); margin-top:10px;">Mã Serial Gimbal</div>
+        <input id="editSerial" class="field-input" type="text" placeholder="VD: SGM-PRO-2026-A821">
+        <button class="btn-primary" style="height:44px; font-size:14.5px; margin-top:12px;" onclick="saveProfileEdit()">Lưu &amp; Đồng bộ Supabase</button>
+      </div>
+
+      <button class="btn-secondary" style="color:var(--red); margin-top:4px;" onclick="postNative({action:'logout'})">Đăng xuất tài khoản</button>
+    </section>
+  </div>
+
+  <nav class="tabbar">
+    <button class="tab-btn active" data-tab="0" onclick="switchTab(0)"><span class="tab-ico">🎥</span><span>Quay</span></button>
+    <button class="tab-btn" data-tab="1" onclick="switchTab(1)"><span class="tab-ico">🖼️</span><span>Thư viện</span></button>
+    <button class="tab-btn" data-tab="2" onclick="switchTab(2)"><span class="tab-ico">🎛️</span><span>Thiết bị</span></button>
+    <button class="tab-btn" data-tab="3" onclick="switchTab(3)"><span class="tab-ico">✨</span><span>T-Flow Bot</span></button>
+    <button class="tab-btn" data-tab="4" onclick="switchTab(4)"><span class="tab-ico">👤</span><span>Hồ sơ</span></button>
+  </nav>
+
+  <script>
+    const MODULE_NAMES = [
+      'AI Vision Tracking',
+      '4K 60fps Apple Log',
+      'Motionlapse Waypoint',
+      'Multi-Cam Studio',
+      'Cinema 3D LUTs',
+      'FOC Micro-Tuning',
+      'Raw Sensor Telemetry'
+    ];
+    let nativeState = null;
+    let focSaveTimer = null;
+    let isSettingSliders = false;
+
+    function postNative(msg) {
+      try {
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.tflowNative) {
+          window.webkit.messageHandlers.tflowNative.postMessage(msg);
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2400);
+    }
+
+    function switchTab(idx) {
+      document.querySelectorAll('.screen').forEach((s, i) => s.classList.toggle('active', i === idx));
+      document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+    }
+
+    function selectMode(mode) {
+      document.getElementById('hubModeText').textContent = mode;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.textContent.trim() === mode));
+      postNative({ action: 'setGimbalMode', mode: mode });
+      showToast('Chế độ: ' + mode);
+    }
+
+    function onFocSliderInput() {
+      const pan = Number(document.getElementById('slPan').value);
+      const tilt = Number(document.getElementById('slTilt').value);
+      const damping = Number(document.getElementById('slDamping').value);
+      const deadzone = Number(document.getElementById('slDeadzone').value);
+      document.getElementById('valPan').textContent = pan + '%';
+      document.getElementById('valTilt').textContent = tilt + '%';
+      document.getElementById('valDamping').textContent = damping + '%';
+      document.getElementById('valDeadzone').textContent = deadzone + '°';
+      if (isSettingSliders) return;
+      clearTimeout(focSaveTimer);
+      focSaveTimer = setTimeout(() => {
+        postNative({ action: 'updateFoc', pan: pan, tilt: tilt, damping: damping, deadzone: deadzone });
+      }, 350);
+    }
+
+    function saveFocNow() {
+      const pan = Number(document.getElementById('slPan').value);
+      const tilt = Number(document.getElementById('slTilt').value);
+      const damping = Number(document.getElementById('slDamping').value);
+      const deadzone = Number(document.getElementById('slDeadzone').value);
+      postNative({ action: 'updateFoc', pan: pan, tilt: tilt, damping: damping, deadzone: deadzone, immediate: true });
+      showToast('Đã lưu FOC lên Supabase & Web!');
+    }
+
+    function resetFocCloud() {
+      applySliderValues(65, 45, 80, 4);
+      postNative({ action: 'updateFoc', pan: 65, tilt: 45, damping: 80, deadzone: 4, immediate: true });
+      showToast('Đã khôi phục thông số FOC mặc định');
+    }
+
+    function applySliderValues(pan, tilt, damping, deadzone) {
+      isSettingSliders = true;
+      document.getElementById('slPan').value = pan;
+      document.getElementById('slTilt').value = tilt;
+      document.getElementById('slDamping').value = damping;
+      document.getElementById('slDeadzone').value = deadzone;
+      onFocSliderInput();
+      isSettingSliders = false;
+    }
+
+    function checkAndUpdateOta() {
+      postNative({ action: 'checkOta' });
+      showToast('Đang kiểm tra bản cập nhật OTA...');
+      setTimeout(() => {
+        if (nativeState && nativeState.ota && !nativeState.ota.hasPendingUpdate) {
+          showToast('Bạn đang dùng bản giao diện mới nhất (' + nativeState.ota.loadedVersion + ')');
+        }
+      }, 1500);
+    }
+
+    function applyOtaNow() {
+      postNative({ action: 'reloadOta' });
+    }
+
+    function saveProfileEdit() {
+      const fullName = document.getElementById('editFullName').value.trim();
+      const phone = document.getElementById('editPhone').value.trim();
+      const gimbalSerial = document.getElementById('editSerial').value.trim().toUpperCase();
+      postNative({ action: 'updateProfile', fullName: fullName, phone: phone, gimbalSerial: gimbalSerial });
+      showToast('Đã đồng bộ hồ sơ lên Supabase!');
+    }
+
+    function sendBotPrompt(txt) {
+      document.getElementById('chatInput').value = txt;
+      sendBotInput();
+    }
+
+    async function sendBotInput() {
+      const input = document.getElementById('chatInput');
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = '';
+      appendChat('user', q);
+      const loadingEl = appendChat('bot', 'Đang phân tích thông số quay...');
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [{ role: 'user', content: q }],
+            context: nativeState ? ('Account: ' + (nativeState.user && nativeState.user.email) + ', BLE: ' + JSON.stringify(nativeState.ble || {})) : ''
+          })
+        });
+        const data = await res.json();
+        loadingEl.textContent = (data && (data.reply || data.answer || data.message)) || 'Em đã nhận câu hỏi, anh vui lòng thử lại sau giây lát.';
+      } catch (e) {
+        loadingEl.textContent = 'Không kết nối được máy chủ AI. Anh kiểm tra mạng giúp em nhé.';
+      }
+    }
+
+    function appendChat(role, text) {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+      return div;
+    }
+
+    window.__tflowReceiveNativeState = function(state) {
+      if (!state) return;
+      nativeState = state;
+      const u = state.user || {};
+      const ble = state.ble || {};
+      const cam = state.cameraStats || {};
+      const ota = state.ota || {};
+
+      // Tab 0
+      document.getElementById('hubBleDot').className = 'pill-dot' + (ble.isConnected ? '' : ' off');
+      document.getElementById('hubBleLabel').textContent = ble.isConnected ? ('Pin ' + ble.battery + '%') : 'Chưa kết nối BLE';
+      document.getElementById('hubDeviceName').textContent = ble.isConnected ? (ble.deviceName || 'SmartGimbal Pro') : 'Chưa kết nối thiết bị';
+      document.getElementById('hubDeviceMeta').textContent = ble.isConnected
+        ? ('Pin ' + ble.battery + '% • Firmware ' + (ble.firmware || 'v2.4.1'))
+        : ('Tài khoản: ' + (u.email || '--') + ' • Camera ' + (cam.isProMode ? 'Pro' : 'Cơ bản'));
+      document.getElementById('hubSyncEmail').textContent = (u.email || '--') + ' • Gói: ' + (state.tier || 'Free Starter');
+      document.getElementById('hubModeText').textContent = ble.gimbalMode || 'PF';
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.textContent.trim() === (ble.gimbalMode || 'PF')));
+      document.getElementById('hubOtaTag').textContent = 'OTA ' + (ota.loadedVersion || '2.5.0');
+
+      // Tab 1
+      document.getElementById('libAccountTag').textContent = u.email || 'Tài khoản riêng';
+      document.getElementById('libStatsText').textContent = (cam.count || 0) + ' tệp (' + (cam.photos || 0) + ' ảnh • ' + (cam.videos || 0) + ' video • ' + (cam.storage || '0 KB') + ') thuộc riêng ' + (u.email || 'tài khoản này');
+
+      // Tab 2
+      document.getElementById('devTitle').textContent = ble.isConnected ? (ble.deviceName || 'SmartGimbal Pro') : 'Chưa kết nối thiết bị';
+      document.getElementById('devSub').textContent = ble.isConnected ? ('Pin: ' + ble.battery + '% • FW: ' + (ble.firmware || '--')) : 'Chạm Quét BLE để điều khiển động cơ thật';
+      applySliderValues(
+        Math.round((ble.smoothPan || 0.70) * 100),
+        Math.round((ble.smoothTilt || 0.60) * 100),
+        Math.round((ble.smoothRoll || 0.50) * 100),
+        Math.round(ble.joystickDeadzone !== undefined ? ble.joystickDeadzone : 4)
+      );
+
+      // Tab 4
+      document.getElementById('profName').textContent = u.fullName || 'Thành viên T-Flow';
+      document.getElementById('profEmail').textContent = u.email || '--';
+      document.getElementById('profRoleBadge').textContent = state.isAdmin ? 'ADMIN' : String(state.tier || 'MEMBER').toUpperCase();
+      document.getElementById('profMeta').textContent = 'Serial: ' + (u.gimbalSerial || 'Chưa kích hoạt') + ' • SĐT: ' + (u.phone || 'Chưa có');
+
+      if (document.activeElement !== document.getElementById('editFullName')) {
+        document.getElementById('editFullName').value = u.fullName || '';
+      }
+      if (document.activeElement !== document.getElementById('editPhone')) {
+        document.getElementById('editPhone').value = u.phone || '';
+      }
+      if (document.activeElement !== document.getElementById('editSerial')) {
+        document.getElementById('editSerial').value = u.gimbalSerial || '';
+      }
+
+      // OTA Banner
+      const banner = document.getElementById('otaBanner');
+      if (ota.hasPendingUpdate && ota.latestVersion) {
+        banner.classList.add('show');
+        document.getElementById('otaBannerText').textContent = 'Có bản giao diện OTA ' + ota.latestVersion + (ota.notes ? ' — ' + ota.notes : '');
+      } else {
+        banner.classList.remove('show');
+      }
+      document.getElementById('otaVersionSub').textContent = 'Phiên bản đang chạy: ' + (ota.loadedVersion || '2.5.0-ota.1');
+
+      // Admin Modules (ONLY when state.isAdmin === true)
+      const adminSec = document.getElementById('adminSection');
+      if (state.isAdmin) {
+        adminSec.style.display = 'block';
+        const mods = Array.isArray(state.modules) ? state.modules : [];
+        const wrap = document.getElementById('adminModulesList');
+        wrap.innerHTML = '';
+        MODULE_NAMES.forEach((name, idx) => {
+          const on = !!mods[idx];
+          const row = document.createElement('div');
+          row.className = 'row-item';
+          row.innerHTML = '<div><div class="row-title">' + name + '</div></div>';
+          const btn = document.createElement('button');
+          btn.className = 'switch-btn ' + (on ? 'on' : 'off');
+          btn.textContent = on ? 'Đang bật' : 'Đang tắt';
+          btn.onclick = () => postNative({ action: 'toggleModule', index: idx });
+          row.appendChild(btn);
+          wrap.appendChild(row);
+        });
+      } else {
+        adminSec.style.display = 'none';
+      }
+    };
+  </script>
+</body>
+</html>
