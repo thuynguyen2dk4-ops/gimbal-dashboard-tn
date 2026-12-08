@@ -29,14 +29,14 @@ struct HybridLiveOTAShellView: View {
     private let reloadNotification = NotificationCenter.default.publisher(for: Notification.Name("TFlowReloadLiveOtaUI"))
 
     private var targetOtaURL: URL {
-        let baseStr = store.otaManifest?.url ?? "https://t-flow-tech.vercel.app/mobile-app"
+        let baseStr = store.otaManifest?.url ?? "https://tflow-tech.vercel.app/mobile-app"
         let version = store.otaManifest?.version ?? store.currentLoadedOtaVersion
-        var components = URLComponents(string: baseStr) ?? URLComponents(string: "https://t-flow-tech.vercel.app/mobile-app")!
+        var components = URLComponents(string: baseStr) ?? URLComponents(string: "https://tflow-tech.vercel.app/mobile-app")!
         components.queryItems = [
             URLQueryItem(name: "ota_v", value: version),
             URLQueryItem(name: "r", value: "\(reloadTrigger)")
         ]
-        return components.url ?? URL(string: "https://t-flow-tech.vercel.app/mobile-app")!
+        return components.url ?? URL(string: "https://tflow-tech.vercel.app/mobile-app")!
     }
 
     private var serializedStateJSON: String {
@@ -219,6 +219,7 @@ struct HybridLiveOTAWebView: UIViewRepresentable {
         webView.scrollView.bounces = true
 
         context.coordinator.lastReloadTrigger = reloadTrigger
+        context.coordinator.lastLoadedBaseURL = Self.baseEndpointKey(url)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         webView.load(request)
@@ -227,8 +228,10 @@ struct HybridLiveOTAWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.parent = self
-        if context.coordinator.lastReloadTrigger != reloadTrigger {
+        let currentBase = Self.baseEndpointKey(url)
+        if context.coordinator.lastReloadTrigger != reloadTrigger || context.coordinator.lastLoadedBaseURL != currentBase {
             context.coordinator.lastReloadTrigger = reloadTrigger
+            context.coordinator.lastLoadedBaseURL = currentBase
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
             request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
             webView.load(request)
@@ -239,9 +242,17 @@ struct HybridLiveOTAWebView: UIViewRepresentable {
         }
     }
 
+    private static func baseEndpointKey(_ url: URL) -> String {
+        var comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        comps?.query = nil
+        comps?.fragment = nil
+        return comps?.string ?? url.absoluteString
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: HybridLiveOTAWebView
         var lastReloadTrigger: Int = -1
+        var lastLoadedBaseURL: String = ""
         var lastPushedStateJSON: String = ""
 
         init(_ parent: HybridLiveOTAWebView) {
@@ -267,6 +278,19 @@ struct HybridLiveOTAWebView: UIViewRepresentable {
                 self.parent.onLoadingChanged(false, nil)
                 self.pushState(self.parent.stateJSON, into: webView)
             }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            if let http = navigationResponse.response as? HTTPURLResponse,
+               navigationResponse.isForMainFrame,
+               http.statusCode >= 400 {
+                decisionHandler(.cancel)
+                DispatchQueue.main.async {
+                    self.parent.onLoadingChanged(false, "Máy chủ trả về mã HTTP \(http.statusCode)")
+                }
+                return
+            }
+            decisionHandler(.allow)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
