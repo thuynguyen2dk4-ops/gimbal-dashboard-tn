@@ -97,6 +97,7 @@ struct HybridLiveOTAShellView: View {
                 reloadTrigger: reloadTrigger,
                 store: store,
                 ble: ble,
+                camera: camera,
                 onOpenCamera: onOpenCamera,
                 onOpenGallery: onOpenGallery,
                 onOpenBlePairing: onOpenBlePairing,
@@ -181,6 +182,7 @@ struct HybridLiveOTAWebView: UIViewRepresentable {
 
     let store: SupabaseModuleStore
     let ble: BLEGimbalManager
+    let camera: CameraService
 
     let onOpenCamera: () -> Void
     let onOpenGallery: () -> Void
@@ -313,7 +315,14 @@ struct HybridLiveOTAWebView: UIViewRepresentable {
             DispatchQueue.main.async {
                 switch action {
                 case "openCamera":
+                    if let isPro = dict["isPro"] as? Bool {
+                        self.parent.camera.setCameraInterfaceMode(pro: isPro)
+                    }
                     self.parent.onOpenCamera()
+                case "setUiMode":
+                    if let isPro = dict["isPro"] as? Bool {
+                        self.parent.camera.setCameraInterfaceMode(pro: isPro)
+                    }
                 case "openGallery":
                     self.parent.onOpenGallery()
                 case "openBlePairing":

@@ -62,6 +62,7 @@ struct UserProfilePermissionsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     headerRow
                     userHeaderCard
+                    interfaceModeCard
                     cloudStorageCard
                     accountSectionHeader
                     accountManagementGroup
@@ -217,6 +218,53 @@ struct UserProfilePermissionsView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
+    }
+
+    private var interfaceModeCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("CHẾ ĐỘ GIAO DIỆN")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 4)
+
+            HStack(spacing: 4) {
+                interfaceModeOption(title: "Cơ bản", isSelected: !camera.isProMode) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        camera.setCameraInterfaceMode(pro: false)
+                    }
+                }
+                interfaceModeOption(title: "Nâng cao", isSelected: camera.isProMode) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        camera.setCameraInterfaceMode(pro: true)
+                    }
+                }
+            }
+            .padding(4)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(UIColor.secondarySystemGroupedBackground))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color(UIColor.separator).opacity(0.35), lineWidth: 0.5)
+            )
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func interfaceModeOption(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: isSelected ? .bold : .semibold))
+                .foregroundColor(isSelected ? .black : .secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 42)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(isSelected ? accentGold : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     private var cloudStorageCard: some View {

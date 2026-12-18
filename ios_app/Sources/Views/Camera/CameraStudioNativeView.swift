@@ -32,6 +32,7 @@ struct CameraStudioNativeView: View {
     @State private var showAspectSheet: Bool = false
     @State private var showProFullSheet: Bool = false
     @State private var showPaywallSheet: Bool = false
+    @State private var showInCameraGallery: Bool = false
 
     // Auto-hide Controls
     @State private var controlsHidden: Bool = false
@@ -62,6 +63,10 @@ struct CameraStudioNativeView: View {
     }
 
     private let figmaModes: [String] = ["TIMELAPSE", "SLO-MO", "VIDEO", "ẢNH", "PANO"]
+
+    private var activeModes: [String] {
+        camera.isProMode ? figmaModes : ["VIDEO", "ẢNH"]
+    }
 
     private var hasTransientOverlayOpen: Bool {
         showQuickSettingsDropdown || showAspectBar || showGimbalDial || showAiModeMenu || showProManualOverlay
@@ -131,8 +136,13 @@ struct CameraStudioNativeView: View {
             enforceModulePermissions()
         }
         .onChange(of: camera.isProMode) { isPro in
+            withAnimation(.easeInOut(duration: 0.2)) {
+                closeTransientOverlays()
+            }
             if !isPro {
-                showProManualOverlay = false
+                if camera.selectedMode != "VIDEO" && camera.selectedMode != "ẢNH" && camera.selectedMode != "PHOTO" {
+                    camera.selectedMode = "VIDEO"
+                }
             }
         }
         .onChange(of: camera.isRecording) { recording in
@@ -193,6 +203,9 @@ struct CameraStudioNativeView: View {
         .sheet(isPresented: $ble.showCalibrationModal) {
             AutoCalibrationModalView(ble: ble)
                 .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showInCameraGallery) {
+            MediaGallerySheetView(camera: camera, isEmbeddedTab: false)
         }
     }
 
@@ -265,6 +278,9 @@ struct CameraStudioNativeView: View {
                             return
                         }
                         guard !camera.touchLockEnabled else { return }
+                        if !camera.isProMode && !camera.aiTrackingEnabled {
+                            return
+                        }
                         if store.isAiVisionAllowed {
                             let norm = normalizedPoint(from: value.location, in: size)
                             camera.lockObjectAtNormalizedPoint(norm, label: lockLabelForCurrentTarget)
@@ -277,6 +293,7 @@ struct CameraStudioNativeView: View {
                 DragGesture(minimumDistance: 12)
                     .onChanged { value in
                         guard !camera.touchLockEnabled, !hasTransientOverlayOpen, store.isAiVisionAllowed else { return }
+                        if !camera.isProMode && !camera.aiTrackingEnabled { return }
                         let norm = normalizedPoint(from: value.location, in: size)
                         camera.lockObjectAtNormalizedPoint(norm, label: lockLabelForCurrentTarget)
                     }
@@ -307,11 +324,11 @@ struct CameraStudioNativeView: View {
                 RuleOfThirdsGridView()
                     .allowsHitTesting(false)
             }
-            if camera.zebraEnabled {
+            if camera.isProMode && camera.zebraEnabled {
                 ZebraStripesOverlayView()
                     .allowsHitTesting(false)
             }
-            if camera.peakingEnabled {
+            if camera.isProMode && camera.peakingEnabled {
                 FocusPeakingOverlayView()
                     .allowsHitTesting(false)
             }
@@ -326,7 +343,7 @@ struct CameraStudioNativeView: View {
             }
 
             // Motionlapse 2-Point A -> B Dashed Trajectory Overlay (10_timelapse_pano)
-            if camera.selectedMode == "TIMELAPSE" && !camera.isRecording {
+            if camera.isProMode && camera.selectedMode == "TIMELAPSE" && !camera.isRecording {
                 motionlapsePathOverlay(size: size)
             }
 
@@ -532,7 +549,7 @@ struct CameraStudioNativeView: View {
                 portraitHudBody(hudSize: hudSize)
             }
 
-            // Dimmer + Quick Settings 8-Tile Dropdown (04_camera_menu_dropdown)
+            // Dimmer + Quick Settings 8-Tile Bottom Drawer (Anchored to Thumb Zone)
             if showQuickSettingsDropdown {
                 Color.black.opacity(isLightTheme ? 0.14 : 0.30)
                     .contentShape(Rectangle())
@@ -543,6 +560,7 @@ struct CameraStudioNativeView: View {
                     }
 
                 VStack {
+                    Spacer()
                     ScrollView(.vertical, showsIndicators: false) {
                         QuickSettingsDropdownCard(
                             camera: camera,
@@ -566,21 +584,20 @@ struct CameraStudioNativeView: View {
                             }
                         )
                     }
-                    .frame(maxWidth: isLandscape ? 540 : .infinity, maxHeight: max(220, hudSize.height - (isLandscape ? 24 : 128)))
+                    .frame(maxWidth: isLandscape ? 540 : .infinity, maxHeight: max(220, hudSize.height - (isLandscape ? 24 : 150)))
                     .padding(.horizontal, isLandscape ? 16 : 12)
-                    .padding(.top, isLandscape ? 10 : 54)
-                    Spacer()
+                    .padding(.bottom, isLandscape ? 12 : 96)
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
     }
 
-    // MARK: - Portrait HUD Layout (01_camera_basic & 02_camera_pro)
+    // MARK: - Portrait HUD Layout (One-Handed Thumb Zone: Basic & Pro)
 
     private func portraitHudBody(hudSize: CGSize) -> some View {
         VStack(spacing: 0) {
-            // Top Bar (Basic 3 items vs Pro Readout Bar)
+            // Top Display-Only Zone (Zero required buttons in Basic; readouts in Pro)
             Group {
                 if camera.isProMode {
                     portraitProTopSection
@@ -594,15 +611,21 @@ struct CameraStudioNativeView: View {
 
             Spacer(minLength: 8)
 
-            // Contextual Transient Panel or Motionlapse Panel
-            transientPanelSlot(isLandscape: false, maxHeight: min(360, hudSize.height * 0.48))
+            // Contextual Transient Panel or Motionlapse Panel (Bottom Thumb Zone)
+            transientPanelSlot(isLandscape: false, maxHeight: min(360, hudSize.height * 0.46))
                 .padding(.horizontal, 10)
                 .padding(.bottom, 10)
 
-            // Slim Direct Quick Chips (Aspect Ratio [9:16], AI Target, Copilot)
+            // One-Handed Thumb Action Bar (Basic 4-item bar OR Pro scrollable strip)
             if !controlsHidden && !camera.isRecording {
-                utilityPillRow
-                    .padding(.bottom, 10)
+                Group {
+                    if camera.isProMode {
+                        proThumbActionBar
+                    } else {
+                        basicThumbActionBar
+                    }
+                }
+                .padding(.bottom, 10)
             }
 
             // Zoom Pill (.5, 1x, 2 [, 5])
@@ -611,7 +634,7 @@ struct CameraStudioNativeView: View {
                     .padding(.bottom, 12)
             }
 
-            // 5 Capture Modes (TIMELAPSE | SLO-MO | VIDEO | ẢNH | PANO)
+            // Capture Modes (VIDEO | ẢNH in Basic; 5 modes in Pro)
             if !controlsHidden && !camera.isRecording {
                 modeSelectorStrip(vertical: false)
                     .padding(.bottom, 14)
@@ -682,13 +705,15 @@ struct CameraStudioNativeView: View {
                             .layoutPriority(1)
                     } else if !camera.isRecording {
                         Spacer(minLength: 4)
-                        gimbalStatusPill
+                        basicStatusOnlyPill
                         Spacer(minLength: 4)
                     } else {
                         Spacer(minLength: 4)
                     }
 
-                    quickMenuChevronButton(size: 36)
+                    if camera.isProMode {
+                        quickMenuChevronButton(size: 36)
+                    }
                 }
 
                 // Pro Row 2 in Landscape: FOLLOW + BLE + Histogram
@@ -709,7 +734,11 @@ struct CameraStudioNativeView: View {
                 transientPanelSlot(isLandscape: true, maxHeight: max(180, hudSize.height - 96))
 
                 if !controlsHidden && !camera.isRecording {
-                    utilityPillRow
+                    if camera.isProMode {
+                        proThumbActionBar
+                    } else {
+                        basicThumbActionBar
+                    }
                 }
             }
             .padding(.vertical, 12)
@@ -742,72 +771,45 @@ struct CameraStudioNativeView: View {
 
     private var portraitBasicTopBar: some View {
         HStack {
-            HStack(spacing: 8) {
-                if let backToHub = onBackToHomeHub {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        backToHub()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(hudPrimaryInk)
-                            .frame(width: 38, height: 38)
-                            .background(glassPillBackground(cornerRadius: 19))
-                    }
-                    .buttonStyle(.plain)
-                }
-                flashCircleButton(size: 38)
-                if camera.isRecording {
-                    gimbalCompactBatteryPill
-                }
-            }
-
             Spacer()
-
             if camera.isRecording {
                 recordingTimecodePill
             } else {
-                gimbalStatusPill
+                basicStatusOnlyPill
             }
-
             Spacer()
-
-            quickMenuChevronButton(size: 38)
         }
+    }
+
+    private var basicStatusOnlyPill: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(ble.isConnected ? Color.green : goldAccent)
+                .frame(width: 7, height: 7)
+            Text(ble.isConnected ? "Gimbal S1 • \(ble.batteryLevel)%" : "Chưa kết nối Gimbal")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(hudPrimaryInk)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 28)
+        .background(glassPillBackground(cornerRadius: 14))
     }
 
     private var portraitProTopSection: some View {
         VStack(spacing: 8) {
-            // Row 1: Flash (and optional Hub Back), REC badge (if recording), Menu Chevron
-            HStack {
-                HStack(spacing: 8) {
-                    if let backToHub = onBackToHomeHub {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            backToHub()
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(hudPrimaryInk)
-                                .frame(width: 38, height: 38)
-                                .background(glassPillBackground(cornerRadius: 19))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    flashCircleButton(size: 38)
-                }
-                Spacer()
-                if camera.isRecording {
+            if camera.isRecording {
+                HStack {
+                    Spacer()
                     recordingTimecodePill
+                    Spacer()
                 }
-                Spacer()
-                quickMenuChevronButton(size: 38)
             }
 
-            // Row 2: Full-width ProReadoutBar Capsule
+            // Row 1: Full-width ProReadoutBar Capsule (read-only or tap for manual exposure)
             proReadoutCapsule
 
-            // Row 3: Left Chips (FOLLOW + BLE 92%) & Right Histogram
+            // Row 2: Left Chips (FOLLOW + BLE 92%) & Right Histogram
             HStack(alignment: .top, spacing: 8) {
                 gimbalModeChip
                 bleLinkChip
@@ -1119,11 +1121,175 @@ struct CameraStudioNativeView: View {
             }
             .frame(maxWidth: isLandscape ? 330 : .infinity, maxHeight: maxHeight)
             .transition(.opacity.combined(with: .move(edge: .bottom)))
-        } else if camera.selectedMode == "TIMELAPSE" && !camera.isRecording {
+        } else if camera.isProMode && camera.selectedMode == "TIMELAPSE" && !camera.isRecording {
             motionlapsePanelView(isLandscape: isLandscape)
                 .frame(maxWidth: isLandscape ? 480 : .infinity)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
+    }
+
+    // MARK: - One-Handed Bottom Thumb Action Bars (Basic & Pro)
+
+    private var basicThumbActionBar: some View {
+        HStack(spacing: 10) {
+            if let backToHub = onBackToHomeHub {
+                thumbPillButton(icon: "xmark", label: "Đóng", isActive: false) {
+                    backToHub()
+                }
+            }
+
+            thumbPillButton(
+                icon: camera.isFlashEnabled ? "bolt.fill" : "bolt",
+                label: camera.isFlashEnabled ? "Đèn Bật" : "Đèn",
+                isActive: camera.isFlashEnabled
+            ) {
+                camera.toggleFlash()
+            }
+
+            thumbPillButton(
+                icon: "person.crop.viewfinder",
+                label: (camera.aiTrackingEnabled && store.isAiVisionAllowed) ? "AI Bám" : "AI Tắt",
+                isActive: camera.aiTrackingEnabled && store.isAiVisionAllowed
+            ) {
+                if !store.isAiVisionAllowed {
+                    showPaywallSheet = true
+                } else {
+                    camera.aiTargetMode = .human
+                    camera.aiTrackingEnabled.toggle()
+                    if !camera.aiTrackingEnabled {
+                        camera.clearLockedObject()
+                    }
+                }
+            }
+
+            thumbPillButton(icon: "slider.horizontal.3", label: "Pro", isActive: false) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    camera.setCameraInterfaceMode(pro: true)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var proThumbActionBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if let backToHub = onBackToHomeHub {
+                    thumbPillButton(icon: "xmark", label: "Đóng", isActive: false) {
+                        backToHub()
+                    }
+                }
+
+                thumbPillButton(icon: "sparkles.rectangle.stack", label: "Cơ bản", isActive: false) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        closeTransientOverlays()
+                        camera.setCameraInterfaceMode(pro: false)
+                    }
+                }
+
+                thumbPillButton(icon: "camera.aperture", label: "ISO/M", isActive: showProManualOverlay) {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        let next = !showProManualOverlay
+                        closeTransientOverlays()
+                        showProManualOverlay = next
+                    }
+                }
+
+                thumbPillButton(icon: "gyroscope", label: "Gimbal", isActive: showGimbalDial) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        let next = !showGimbalDial
+                        closeTransientOverlays()
+                        showGimbalDial = next
+                    }
+                }
+
+                thumbPillButton(
+                    icon: "aspectratio",
+                    label: camera.selectedAspectRatio,
+                    isActive: camera.selectedAspectRatio != "9:16" || showAspectBar
+                ) {
+                    guard !camera.isRecording else {
+                        ble.showToast("Không thể đổi tỉ lệ khung hình khi đang ghi")
+                        return
+                    }
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        let next = !showAspectBar
+                        closeTransientOverlays()
+                        showAspectBar = next
+                    }
+                }
+
+                thumbPillButton(
+                    icon: targetIconName(camera.aiTargetMode),
+                    label: (camera.aiTrackingEnabled && store.isAiVisionAllowed) ? "AI • \(camera.aiTargetMode.rawValue)" : "AI Tắt",
+                    isActive: (camera.aiTrackingEnabled && store.isAiVisionAllowed) || showAiModeMenu
+                ) {
+                    if !store.isAiVisionAllowed {
+                        showPaywallSheet = true
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            let next = !showAiModeMenu
+                            closeTransientOverlays()
+                            showAiModeMenu = next
+                        }
+                    }
+                }
+
+                thumbPillButton(
+                    icon: camera.isFlashEnabled ? "bolt.fill" : "bolt",
+                    label: "Đèn",
+                    isActive: camera.isFlashEnabled
+                ) {
+                    camera.toggleFlash()
+                }
+
+                thumbPillButton(icon: "sparkles", label: "Copilot", isActive: false) {
+                    store.showAiCopilotSheet = true
+                }
+
+                thumbPillButton(icon: "ellipsis.circle", label: "Cài đặt", isActive: showQuickSettingsDropdown) {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        let next = !showQuickSettingsDropdown
+                        closeTransientOverlays()
+                        showQuickSettingsDropdown = next
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func thumbPillButton(
+        icon: String,
+        label: String,
+        isActive: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .bold))
+                Text(label)
+                    .font(.system(size: 11.5, weight: .bold))
+                    .lineLimit(1)
+            }
+            .foregroundColor(isActive ? .black : hudPrimaryInk)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(
+                Group {
+                    if isActive {
+                        Capsule().fill(goldAccent)
+                    } else {
+                        glassPillBackground(cornerRadius: 18)
+                    }
+                }
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Slim Direct Utility Strip (Aspect Chip + AI Multi-Target + AI Copilot)
@@ -1678,7 +1844,7 @@ struct CameraStudioNativeView: View {
     }
 
     private var modeButtons: some View {
-        ForEach(figmaModes, id: \.self) { mode in
+        ForEach(activeModes, id: \.self) { mode in
             let isSelected = (camera.selectedMode == mode) || (mode == "ẢNH" && camera.selectedMode == "PHOTO")
             let isLocked = (mode == "TIMELAPSE" && !store.isMotionlapseAllowed)
 
@@ -1716,7 +1882,7 @@ struct CameraStudioNativeView: View {
     private var galleryThumbButton: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            store.activeMainTab = 1
+            showInCameraGallery = true
         } label: {
             Group {
                 if let thumb = camera.latestThumbnail {
@@ -1782,7 +1948,7 @@ struct CameraStudioNativeView: View {
             ZStack {
                 Circle()
                     .stroke(Color.white, lineWidth: 3.5)
-                    .frame(width: 72, height: 72)
+                    .frame(width: 74, height: 74)
                     .shadow(color: Color.black.opacity(0.25), radius: 6, y: 2)
 
                 if isPhotoLikeMode {
